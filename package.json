@@ -1,0 +1,21 @@
+{
+  "name": "options-terminal",
+  "version": "1.0.0",
+  "description": "Options trading terminal with Black-Scholes analysis, Kelly sizing, and AI verdict",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["options", "trading", "black-scholes", "terminal"],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}

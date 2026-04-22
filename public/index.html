@@ -1,0 +1,1283 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Options Terminal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0a0e14;
+        --bg-1: #0f141b;
+        --bg-2: #141b24;
+        --bg-3: #1b232e;
+        --bg-4: #222c38;
+        --border: #242d3a;
+        --border-strong: #2f3a4a;
+        --text: #c9d1d9;
+        --text-dim: #7d8695;
+        --text-faint: #4d5565;
+        --blue: #58a6ff;
+        --green: #3fb950;
+        --red: #f85149;
+        --yellow: #d29922;
+        --orange: #f0883e;
+        --purple: #bc8cff;
+        --cyan: #39d0d8;
+        --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0;
+        height: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+        background: var(--bg); color: var(--text);
+        font-family: var(--mono);
+        font-size: 13px; line-height: 1.45;
+      }
+      a { color: var(--blue); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      button, input, select, textarea {
+        font-family: inherit; font-size: inherit; color: inherit;
+      }
+      ::-webkit-scrollbar { width: 10px; height: 10px; }
+      ::-webkit-scrollbar-track { background: var(--bg-1); }
+      ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; }
+
+      /* ======================= Top bar ======================= */
+      .topbar {
+        display: flex; align-items: center; gap: 16px;
+        padding: 8px 14px; background: var(--bg-1);
+        border-bottom: 1px solid var(--border); height: 44px;
+        min-width: 0; overflow: hidden;
+      }
+      .topbar .logo {
+        color: var(--blue); font-weight: 600;
+        letter-spacing: 0.12em; font-size: 12px;
+        flex-shrink: 0; white-space: nowrap;
+      }
+      .topbar .logo span { color: var(--text-dim); margin-left: 6px; }
+      .market-strip {
+        display: flex; gap: 16px; align-items: center;
+        font-size: 12px; flex: 1; min-width: 0;
+        overflow-x: auto; overflow-y: hidden;
+        flex-wrap: nowrap;
+        scrollbar-width: none; -ms-overflow-style: none;
+      }
+      .market-strip::-webkit-scrollbar { display: none; }
+      .market-strip .tick {
+        display: flex; gap: 6px; align-items: baseline;
+        flex-shrink: 0; white-space: nowrap;
+      }
+      .market-strip .tick .sym { color: var(--text-dim); font-size: 10px; letter-spacing: 0.1em; }
+      .market-strip .tick .px { font-weight: 600; }
+      .market-strip .tick .chg.up { color: var(--green); font-size: 11px; }
+      .market-strip .tick .chg.down { color: var(--red); font-size: 11px; }
+      .market-strip .tick .regime {
+        padding: 1px 5px; border-radius: 2px; font-size: 9px;
+        font-weight: 700; letter-spacing: 0.1em;
+      }
+      .market-strip .tick .regime.low    { background: rgba(63,185,80,0.18);  color: var(--green); }
+      .market-strip .tick .regime.norm   { background: rgba(210,153,34,0.18); color: var(--yellow); }
+      .market-strip .tick .regime.elev   { background: rgba(240,136,62,0.18); color: var(--orange); }
+      .market-strip .tick .regime.high   { background: rgba(248,81,73,0.18);  color: var(--red); }
+      .topbar .updated { color: var(--text-dim); font-size: 10px; letter-spacing: 0.08em; }
+      .clock { color: var(--text-dim); font-size: 12px; }
+
+      /* ======================= Info icon (tooltip rendered by JS overlay) ======================= */
+      .info-icon {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 14px; height: 14px; border-radius: 50%;
+        background: rgba(88, 166, 255, 0.15);
+        border: 1px solid rgba(88, 166, 255, 0.4);
+        color: #58a6ff; font-size: 9px; font-family: var(--mono);
+        cursor: help; margin-left: 5px; flex-shrink: 0;
+        vertical-align: middle; font-style: normal; line-height: 1;
+        user-select: none;
+      }
+
+      /* ======================= Main layout ======================= */
+      .app {
+        display: grid;
+        grid-template-columns: 340px 1fr;
+        height: calc(100vh - 44px - 22px);
+        max-width: 100%;
+        overflow: hidden;
+      }
+      .panel {
+        background: var(--bg-1);
+        border-right: 1px solid var(--border);
+        overflow-x: hidden;
+        overflow-y: auto;
+        padding: 12px;
+        min-width: 0;
+      }
+
+      /* ======================= Left panel ======================= */
+      .action-select { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 10px; }
+      .action-select-head {
+        display: flex; align-items: center; gap: 4px;
+        font-size: 9px; color: var(--text-dim);
+        letter-spacing: 0.16em; text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      .action-select button {
+        padding: 8px 4px; font-size: 10px;
+        background: var(--bg-3); border: 1px solid var(--border-strong);
+        color: var(--text); border-radius: 3px; cursor: pointer;
+        letter-spacing: 0.1em; text-transform: uppercase; transition: all 0.12s;
+      }
+      .action-select button:hover { border-color: var(--blue); color: var(--blue); }
+      .action-select button.active {
+        background: var(--blue); color: #07101c; border-color: var(--blue); font-weight: 600;
+      }
+
+      .main-inputs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+      .big-field { display: flex; flex-direction: column; }
+      .big-field label {
+        display: flex; align-items: center;
+        font-size: 10px; color: var(--text-dim);
+        letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 3px;
+      }
+      .big-field input {
+        background: var(--bg-2); border: 1px solid var(--border);
+        color: var(--text); padding: 10px 10px;
+        border-radius: 4px; outline: none; font-size: 16px;
+        font-weight: 500; transition: border-color 0.15s, box-shadow 0.15s;
+      }
+      .big-field input:focus {
+        border-color: var(--blue);
+        box-shadow: 0 0 0 2px rgba(88,166,255,0.15);
+      }
+      .big-field input.warn  { border-color: var(--orange); }
+      .big-field input.err   { border-color: var(--red); }
+      .big-field .hint {
+        margin-top: 3px; font-size: 10px; color: var(--text-faint);
+      }
+      .big-field .hint.warn { color: var(--orange); }
+      .big-field .hint.err  { color: var(--red); }
+
+      .big-field.ticker-field { position: relative; }
+      .big-field.ticker-field input { font-size: 20px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; padding-right: 70px; }
+      .ticker-btn {
+        position: absolute; right: 6px; bottom: 6px;
+        background: var(--blue); color: #07101c; font-weight: 600;
+        border: none; border-radius: 3px; padding: 8px 12px;
+        cursor: pointer; font-size: 11px; letter-spacing: 0.1em;
+      }
+      .ticker-btn:hover { filter: brightness(1.1); }
+      .ticker-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+      .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .input-row .big-field input { font-size: 15px; padding: 8px 10px; }
+
+      /* ==== Status strip ==== */
+      .status-strip {
+        background: var(--bg-2); border: 1px solid var(--border);
+        border-radius: 3px; padding: 8px 10px; margin-bottom: 10px;
+      }
+      .status-strip .title {
+        display: flex; align-items: center;
+        font-size: 9px; color: var(--text-dim);
+        letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 6px;
+      }
+      .status-grid {
+        display: grid; grid-template-columns: auto 1fr;
+        gap: 3px 10px; font-size: 11px;
+      }
+      .status-grid .k { color: var(--text-dim); display: flex; align-items: center; }
+      .status-grid .v { text-align: right; font-weight: 500; }
+      .status-grid .v.up { color: var(--green); }
+      .status-grid .v.down { color: var(--red); }
+      .status-grid .v.warn { color: var(--orange); }
+      .status-grid .v.danger { color: var(--red); font-weight: 600; }
+
+      /* ==== Collapsible advanced ==== */
+      details.advanced {
+        border: 1px solid var(--border); border-radius: 3px;
+        background: var(--bg-2); margin-bottom: 10px;
+      }
+      details.advanced[open] { background: var(--bg-1); }
+      details.advanced summary {
+        padding: 8px 10px; cursor: pointer; font-size: 10px;
+        letter-spacing: 0.16em; text-transform: uppercase;
+        color: var(--text-dim); list-style: none;
+      }
+      details.advanced summary::-webkit-details-marker { display: none; }
+      details.advanced summary::after { content: ' ▸'; }
+      details.advanced[open] summary::after { content: ' ▾'; }
+      details.advanced .adv-body { padding: 6px 10px 10px 10px; }
+      details.advanced h4 {
+        margin: 8px 0 4px 0; font-size: 9px; color: var(--text-faint);
+        letter-spacing: 0.16em; text-transform: uppercase;
+      }
+      .adv-body .big-field label { font-size: 9px; }
+      .adv-body .big-field input { font-size: 12px; padding: 5px 7px; }
+
+      .btn-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+      .btn-primary-big {
+        width: 100%;
+        background: linear-gradient(135deg, #1a6bdb, #58a6ff);
+        color: #fff; border: 1px solid var(--blue);
+        padding: 14px; border-radius: 4px; cursor: pointer; font-weight: 700;
+        font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase;
+        box-shadow: 0 4px 16px rgba(88,166,255,0.3);
+        transition: filter .15s, box-shadow .2s, transform .1s;
+      }
+      .btn-primary-big:hover {
+        filter: brightness(1.1);
+        box-shadow: 0 6px 24px rgba(88,166,255,0.45);
+      }
+      .btn-primary-big:active { transform: translateY(1px); }
+      .btn-primary-big:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+      .btn-clear {
+        background: var(--bg-3); border: 1px solid var(--border-strong);
+        color: var(--text-dim); border-radius: 3px;
+        font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+        padding: 14px 16px; cursor: pointer; transition: all 0.12s;
+      }
+      .btn-clear:hover { color: var(--red); border-color: var(--red); }
+
+      /* ==== Loading overlay ==== */
+      .loading {
+        display: none; align-items: center; gap: 10px;
+        background: var(--bg-3); border: 1px solid var(--border);
+        padding: 10px 12px; border-radius: 3px; margin-bottom: 10px;
+        font-size: 11px; color: var(--text-dim);
+      }
+      .loading.on { display: flex; }
+      .dots { display: inline-flex; gap: 3px; }
+      .dots span {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: var(--border-strong);
+      }
+      .dots span.on { background: var(--blue); }
+      .dots span.err { background: var(--red); }
+
+      /* ======================= Right: workspace ======================= */
+      .workspace {
+        display: flex; flex-direction: column;
+        min-width: 0; overflow-x: hidden; overflow-y: hidden;
+      }
+
+      .score-bar {
+        display: flex; flex-wrap: wrap; gap: 12px;
+        padding: 10px 14px;
+        background: var(--bg-1);
+        border-bottom: 1px solid var(--border);
+        align-items: stretch;
+        min-width: 0; overflow: hidden;
+      }
+      .score-bar > * { min-width: 0; flex-shrink: 1; }
+      .score-card {
+        background: var(--bg-2); border: 1px solid var(--border);
+        border-radius: 4px; padding: 10px 14px; text-align: center;
+        position: relative;
+        min-width: 150px; flex: 0 0 auto;
+        display: flex; flex-direction: column; justify-content: center; align-items: center;
+        overflow: hidden;
+      }
+      .score-card .lbl {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        font-size: 10px; color: var(--text-dim);
+        letter-spacing: 0.14em; text-transform: uppercase;
+      }
+      .score-card .val { font-size: 32px; font-weight: 700; line-height: 1.05; }
+      .score-card .verdict { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+      .score-card .verdict-note {
+        font-size: 9px; color: var(--text-dim); margin-top: 4px;
+        font-weight: 400; letter-spacing: 0; text-transform: none;
+        max-width: 200px; line-height: 1.3;
+      }
+      .score-card.green { border-color: var(--green); }
+      .score-card.green .val, .score-card.green .verdict { color: var(--green); }
+      .score-card.yellow { border-color: var(--yellow); }
+      .score-card.yellow .val, .score-card.yellow .verdict { color: var(--yellow); }
+      .score-card.red { border-color: var(--red); }
+      .score-card.red .val, .score-card.red .verdict { color: var(--red); }
+
+      /* Premium glow — driven by raw score */
+      .score-card.glow-g {
+        border-color: rgba(63,185,80,0.45);
+        box-shadow: 0 0 28px rgba(63,185,80,0.14), inset 0 0 0 1px rgba(63,185,80,0.12);
+      }
+      .score-card.glow-a {
+        border-color: rgba(227,179,65,0.4);
+        box-shadow: 0 0 28px rgba(227,179,65,0.12), inset 0 0 0 1px rgba(227,179,65,0.1);
+      }
+      .score-card.glow-r {
+        border-color: rgba(248,81,73,0.4);
+        box-shadow: 0 0 28px rgba(248,81,73,0.12), inset 0 0 0 1px rgba(248,81,73,0.1);
+      }
+
+      .summary {
+        font-size: 12px; color: var(--text-dim); line-height: 1.6;
+        flex: 1; min-width: 220px; overflow: hidden;
+      }
+      .summary strong { color: var(--text); }
+      .summary .pill {
+        display: inline-block; background: var(--bg-3); border: 1px solid var(--border);
+        padding: 2px 8px; border-radius: 10px; margin: 2px 4px 2px 0; font-size: 11px;
+      }
+
+      .mini-greek {
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px; font-size: 11px;
+        min-width: 180px; flex: 0 0 auto;
+      }
+      .mini-greek .g {
+        background: var(--bg-2); border: 1px solid var(--border);
+        border-radius: 3px; padding: 5px 6px; text-align: center;
+        min-width: 0; overflow: hidden;
+      }
+      .mini-greek .g .k {
+        display: flex; align-items: center; justify-content: center; gap: 2px;
+        color: var(--text-dim); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase;
+      }
+      .mini-greek .g .v {
+        font-weight: 600;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+
+      .tabs {
+        display: flex; background: var(--bg-1);
+        border-bottom: 1px solid var(--border); padding: 0 8px;
+        overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none;
+        flex-shrink: 0;
+      }
+      .tabs::-webkit-scrollbar { display: none; }
+      .tabs button {
+        background: none; border: none; color: var(--text-dim);
+        padding: 9px 16px; font-size: 10px;
+        letter-spacing: 0.12em; text-transform: uppercase;
+        cursor: pointer; border-bottom: 2px solid transparent;
+        transition: color 0.15s, border-color 0.15s, background 0.15s;
+        white-space: nowrap; flex-shrink: 0;
+      }
+      .tabs button:hover { color: var(--text); background: rgba(88,166,255,0.04); }
+      .tabs button.active { background: rgba(88,166,255,0.06); }
+      .tabs button.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+      .tab-body {
+        flex: 1; overflow-y: auto; overflow-x: hidden;
+        padding: 14px 18px; min-width: 0;
+      }
+      .tab-panel { display: none; min-width: 0; }
+      .tab-panel.active { display: block; }
+
+      .card {
+        background: var(--bg-1); border: 1px solid var(--border);
+        border-radius: 4px; padding: 12px 14px; margin-bottom: 12px;
+        min-width: 0; overflow: hidden;
+      }
+      .card h3 {
+        display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+        margin: 0 0 10px 0; font-size: 11px; color: var(--blue);
+        letter-spacing: 0.14em; text-transform: uppercase;
+      }
+      .card h3 .sub { color: var(--text-faint); font-weight: 400; letter-spacing: 0.1em; margin-left: 6px; }
+
+      .kv {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px; font-size: 12px;
+        min-width: 0;
+      }
+      .kv .k { color: var(--text-dim); display: flex; align-items: center; min-width: 0; }
+      .kv .v {
+        text-align: right; font-weight: 500;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        min-width: 0;
+      }
+      .kv .v.up { color: var(--green); }
+      .kv .v.down { color: var(--red); }
+      .kv .v.warn { color: var(--orange); }
+      .kv .mi {
+        grid-column: 1 / -1;
+        font-size: 10px; color: var(--text-faint);
+        margin: -2px 0 4px 0; padding: 3px 0 6px 0;
+        border-bottom: 1px dashed rgba(30,45,64,0.6);
+        font-style: italic; line-height: 1.45;
+      }
+      .kv .mi:last-child { border-bottom: 0; }
+
+      /* Verdict badges — attached inline next to the metric value */
+      .vbadge {
+        display: inline-block;
+        font-family: var(--mono); font-size: 8.5px; font-weight: 700;
+        letter-spacing: .08em; padding: 2px 6px; border-radius: 2px;
+        margin-left: 6px; vertical-align: middle;
+        text-transform: uppercase;
+      }
+      .vbadge-g { background: rgba(63,185,80,0.18); color: #3fb950; }
+      .vbadge-r { background: rgba(248,81,73,0.18); color: #f85149; }
+      .vbadge-a { background: rgba(227,179,65,0.18); color: #e3b341; }
+      .vbadge-b { background: rgba(88,166,255,0.18); color: #58a6ff; }
+
+      .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+      .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+      .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+
+      .tbl-wrap { width: 100%; overflow-x: auto; }
+      table.tbl { width: 100%; min-width: 100%; border-collapse: collapse; font-size: 12px; }
+      table.tbl th, table.tbl td {
+        padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--border);
+      }
+      table.tbl th {
+        color: var(--text-dim); font-weight: 500;
+        font-size: 10px; letter-spacing: 0.12em;
+        text-transform: uppercase; background: var(--bg-2);
+      }
+      table.tbl td:first-child, table.tbl th:first-child { text-align: left; }
+      table.tbl tr.hl { background: rgba(88, 166, 255, 0.07); }
+      table.tbl tr.warn { background: rgba(240, 136, 62, 0.06); }
+      table.tbl tr.danger { background: rgba(248, 81, 73, 0.08); }
+      table.tbl tr.be { background: rgba(227, 179, 65, 0.10); border-top: 1px solid rgba(227,179,65,0.25); border-bottom: 1px solid rgba(227,179,65,0.25); }
+      table.tbl tr.strike { background: rgba(88, 166, 255, 0.08); }
+      td.up { color: var(--green); }
+      td.down { color: var(--red); }
+      td.warn { color: var(--amber, #e3b341); }
+
+      .payoff-wrap {
+        height: 340px; position: relative;
+        width: 100%; overflow: hidden;
+      }
+      .chart-wrap {
+        position: relative; width: 100%; overflow: hidden;
+      }
+      .chart-wrap.h180 { height: 200px; }
+      .chart-wrap.h140 { height: 160px; }
+      .chart-wrap.h120 { height: 140px; }
+      .chart-wrap.h80  { height: 100px; }
+
+      /* Smart alerts */
+      .alert {
+        display: flex; gap: 10px; align-items: flex-start;
+        padding: 8px 12px; border-radius: 3px;
+        font-size: 11.5px; line-height: 1.45;
+        margin-bottom: 6px; border-left: 3px solid;
+        overflow: hidden;
+      }
+      .alert:last-child { margin-bottom: 0; }
+      .alert-icon { font-size: 15px; line-height: 1; flex: 0 0 18px; }
+      .alert-msg strong { color: var(--text); }
+      .alert-action { color: var(--text-dim); margin-top: 2px; font-style: italic; }
+      .alert.red   { background: rgba(248,81,73,0.06); border-color: #f85149; color: #f85149; }
+      .alert.amber { background: rgba(227,179,65,0.06); border-color: #e3b341; color: #e3b341; }
+      .alert.green { background: rgba(63,185,80,0.06); border-color: #3fb950; color: #3fb950; }
+      .alert.blue  { background: rgba(88,166,255,0.06); border-color: #58a6ff; color: #58a6ff; }
+      .alert.red   .alert-msg, .alert.amber .alert-msg,
+      .alert.green .alert-msg, .alert.blue  .alert-msg { color: var(--text); }
+
+      /* Timeframe selector (Mercado tab) */
+      .tf-bar {
+        display: flex; gap: 3px; flex-wrap: wrap; margin: 4px 0 10px 0;
+      }
+      .tf-bar button {
+        background: transparent; color: var(--text-dim);
+        border: 1px solid var(--border); border-radius: 3px;
+        padding: 4px 10px; font-family: var(--mono); font-size: 10px;
+        letter-spacing: .08em; cursor: pointer; transition: all .15s;
+      }
+      .tf-bar button:hover { color: var(--text); border-color: rgba(88,166,255,0.45); background: rgba(88,166,255,0.05); }
+      .tf-bar button.active {
+        color: #fff; background: rgba(88,166,255,0.12);
+        border-color: var(--blue); box-shadow: inset 0 -2px 0 var(--blue);
+      }
+      .tf-bar button:disabled { opacity: .5; cursor: not-allowed; }
+
+      .ai-box {
+        background: var(--bg-1); border: 1px solid var(--border);
+        border-radius: 4px; padding: 14px 16px; min-height: 260px;
+        white-space: pre-wrap; font-size: 12.5px; line-height: 1.6; color: var(--text);
+      }
+      .ai-box strong, .ai-box b { color: var(--blue); }
+      .ai-box .cursor {
+        display: inline-block; width: 7px; height: 14px;
+        background: var(--blue); vertical-align: middle;
+        animation: blink 1s steps(1) infinite; margin-left: 2px;
+      }
+      @keyframes blink { 50% { opacity: 0; } }
+
+      .news-aggregate {
+        display: flex; align-items: center; gap: 10px;
+        padding: 8px 10px; background: var(--bg-2);
+        border: 1px solid var(--border); border-radius: 3px;
+        margin-bottom: 10px;
+      }
+      .news-aggregate .bar {
+        flex: 1; height: 6px; border-radius: 2px; overflow: hidden;
+        display: flex; background: var(--border);
+      }
+      .news-aggregate .bar .seg { height: 100%; }
+      .news-aggregate .bar .seg.pos { background: var(--green); }
+      .news-aggregate .bar .seg.neu { background: var(--text-faint); }
+      .news-aggregate .bar .seg.neg { background: var(--red); }
+      .news-aggregate .counts { font-size: 10px; color: var(--text-dim); letter-spacing: 0.1em; }
+      .news-aggregate .verdict { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+      .news-aggregate .verdict.pos { color: var(--green); }
+      .news-aggregate .verdict.neu { color: var(--text-dim); }
+      .news-aggregate .verdict.neg { color: var(--red); }
+      .news-aggregate { flex-direction: column; align-items: stretch; gap: 6px; }
+      .news-aggregate .counts { display: flex; gap: 6px; flex-wrap: wrap; }
+      .sentiment-bar {
+        height: 8px; border-radius: 3px; display: flex;
+        overflow: hidden; margin: 4px 0;
+        background: var(--bg-3);
+      }
+      .sentiment-bar .sb-bull { background: var(--green); transition: width .3s; }
+      .sentiment-bar .sb-neut { background: var(--text-faint); transition: width .3s; }
+      .sentiment-bar .sb-bear { background: var(--red); transition: width .3s; }
+
+      .news-list { display: flex; flex-direction: column; gap: 8px; }
+      .news-item {
+        background: var(--bg-1); border: 1px solid var(--border);
+        border-radius: 4px; padding: 10px 12px; display: block;
+      }
+      .news-item:hover { border-color: var(--blue); }
+      .news-item .title { color: var(--text); font-weight: 500; font-size: 13px; }
+      .news-item .title .sent-score {
+        font-size: 10px; color: var(--text-faint); margin-left: 6px; font-weight: 400;
+      }
+      .news-item .meta { font-size: 10px; color: var(--text-dim); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 4px; }
+      .sent-tag {
+        display: inline-block; padding: 1px 6px; margin-right: 6px;
+        border-radius: 3px; font-size: 9px; font-weight: 600; letter-spacing: 0.08em;
+      }
+      .sent-tag.positive { background: rgba(63,185,80,0.15); color: var(--green); }
+      .sent-tag.negative { background: rgba(248,81,73,0.15); color: var(--red); }
+      .sent-tag.neutral  { background: rgba(125,134,149,0.15); color: var(--text-dim); }
+
+      /* ======================= Gauges ======================= */
+      .gauge {
+        position: relative; width: 180px; height: 100px; margin: 0 auto;
+      }
+      .gauge svg { width: 100%; height: 100%; display: block; }
+      .gauge-value {
+        position: absolute; left: 0; right: 0; bottom: 4px;
+        text-align: center; font-size: 22px; font-weight: 700;
+      }
+      .gauge-label {
+        text-align: center; font-size: 10px; color: var(--text-dim);
+        letter-spacing: 0.16em; text-transform: uppercase; margin-top: 4px;
+      }
+      .trend-pill {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 4px 10px; border-radius: 3px; font-weight: 600;
+        font-size: 12px; letter-spacing: 0.1em;
+      }
+      .trend-pill.up    { background: rgba(63,185,80,0.15); color: var(--green); border: 1px solid var(--green); }
+      .trend-pill.down  { background: rgba(248,81,73,0.15); color: var(--red); border: 1px solid var(--red); }
+      .trend-pill.side  { background: rgba(210,153,34,0.12); color: var(--yellow); border: 1px solid var(--yellow); }
+
+      .rsi-badge {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 4px 10px; border-radius: 3px; font-weight: 600;
+        font-size: 11px; letter-spacing: 0.1em;
+      }
+      .rsi-badge.ob { background: rgba(248,81,73,0.18); color: var(--red); border: 1px solid var(--red); }
+      .rsi-badge.hi { background: rgba(240,136,62,0.15); color: var(--orange); border: 1px solid var(--orange); }
+      .rsi-badge.lo { background: rgba(210,153,34,0.15); color: var(--yellow); border: 1px solid var(--yellow); }
+      .rsi-badge.nt { background: var(--bg-3); color: var(--text-dim); border: 1px solid var(--border-strong); }
+      .rsi-badge.os { background: rgba(63,185,80,0.18); color: var(--green); border: 1px solid var(--green); }
+
+      .range-bar {
+        position: relative; height: 30px; margin: 14px 0 6px 0;
+        background: var(--bg-2); border: 1px solid var(--border); border-radius: 3px;
+      }
+      .range-bar .fill { position: absolute; top: 0; bottom: 0; background: rgba(88,166,255,0.18); }
+      .range-bar .marker {
+        position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--blue);
+      }
+      .range-bar .tick {
+        position: absolute; top: 100%; font-size: 10px; color: var(--text-dim);
+        transform: translateX(-50%); margin-top: 4px; white-space: nowrap;
+      }
+
+      /* Timeline */
+      .timeline {
+        display: flex; flex-direction: column; gap: 6px;
+      }
+      .timeline .ev {
+        display: grid; grid-template-columns: 80px 90px 1fr auto;
+        gap: 10px; align-items: center; font-size: 12px;
+        padding: 6px 10px; background: var(--bg-2);
+        border-left: 3px solid var(--border-strong);
+        border-radius: 3px;
+      }
+      .timeline .ev.red    { border-left-color: var(--red); }
+      .timeline .ev.amber  { border-left-color: var(--yellow); }
+      .timeline .ev.gray   { border-left-color: var(--text-faint); }
+      .timeline .ev.within { background: rgba(248,81,73,0.08); }
+      .timeline .ev .badge {
+        font-size: 9px; font-weight: 600; letter-spacing: 0.12em;
+        text-transform: uppercase; padding: 2px 5px; border-radius: 3px;
+      }
+      .timeline .ev .badge.red    { background: rgba(248,81,73,0.18); color: var(--red); }
+      .timeline .ev .badge.amber  { background: rgba(210,153,34,0.18); color: var(--yellow); }
+      .timeline .ev .badge.gray   { background: rgba(125,134,149,0.18); color: var(--text-dim); }
+
+      /* Score breakdown */
+      .breakdown { display: flex; flex-direction: column; gap: 6px; font-size: 12px; min-width: 0; }
+      .breakdown .row {
+        display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 60px) minmax(60px, 1fr) auto;
+        gap: 10px; align-items: center;
+        min-width: 0;
+      }
+      .breakdown .row .label {
+        color: var(--text-dim);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+      }
+      .breakdown .row .pts { font-weight: 700; font-family: inherit; text-align: right; min-width: 0; }
+      .breakdown .row .pts.pos { color: var(--green); }
+      .breakdown .row .pts.neg { color: var(--red); }
+      .breakdown .row .bar {
+        position: relative; height: 10px; background: var(--bg-2);
+        border-radius: 2px; overflow: hidden;
+        max-width: 100%;
+      }
+      .breakdown .row .bar .fill {
+        position: absolute; top: 0; bottom: 0; left: 0;
+        max-width: 100%;
+      }
+      .breakdown .row .bar .fill.pos { background: var(--green); }
+      .breakdown .row .bar .fill.neg { background: var(--red); }
+      .breakdown .row .detail { color: var(--text-faint); font-size: 10px; }
+
+      /* Earnings countdown */
+      .countdown {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border);
+        border-radius: 3px; margin-bottom: 8px;
+      }
+      .countdown.danger { border-color: var(--red); background: rgba(248,81,73,0.07); }
+      .countdown .big {
+        font-size: 28px; font-weight: 700; color: var(--blue);
+      }
+      .countdown.danger .big { color: var(--red); }
+      .countdown .lbl { font-size: 10px; color: var(--text-dim); letter-spacing: 0.14em; text-transform: uppercase; }
+
+      /* RSI Interpretation */
+      .rsi-interp {
+        display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+      }
+      .rsi-interp .line {
+        display: flex; gap: 10px; align-items: flex-start;
+        padding: 6px 10px; background: var(--bg-2); border-left: 3px solid var(--border-strong);
+        border-radius: 3px;
+      }
+      .rsi-interp .line.ok   { border-left-color: var(--green); }
+      .rsi-interp .line.warn { border-left-color: var(--yellow); }
+      .rsi-interp .line.info { border-left-color: var(--blue); }
+      .rsi-interp .line .ic { font-size: 14px; flex-shrink: 0; }
+      .rsi-interp .note {
+        margin-top: 6px; padding: 8px 10px; background: var(--bg-2);
+        border: 1px dashed var(--border); border-radius: 3px;
+        font-size: 11px; color: var(--text-dim);
+      }
+
+      /* Stop loss boxes */
+      .stop-boxes {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px;
+      }
+      .stop-box {
+        background: var(--bg-2); border: 1px solid var(--border);
+        border-radius: 3px; padding: 8px 10px;
+      }
+      .stop-box .lbl {
+        display: flex; align-items: center; gap: 3px;
+        font-size: 9px; color: var(--text-dim);
+        letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 4px;
+      }
+      .stop-box .val { font-size: 18px; font-weight: 700; color: var(--red); }
+      .stop-box.alert .val { color: var(--orange); }
+      .stop-box .note {
+        margin-top: 4px; font-size: 10px; color: var(--text-faint); line-height: 1.4;
+      }
+      .stop-advice {
+        margin-top: 10px; padding: 8px 10px; background: rgba(240,136,62,0.08);
+        border: 1px solid var(--orange); border-radius: 3px;
+        font-size: 11px; color: var(--orange);
+      }
+
+      .statusbar {
+        height: 22px; background: var(--bg-1); border-top: 1px solid var(--border);
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 0 12px; font-size: 10px; color: var(--text-dim);
+        letter-spacing: 0.12em; text-transform: uppercase;
+      }
+      .statusbar .ok  { color: var(--green); }
+      .statusbar .err { color: var(--red); }
+
+      .empty { color: var(--text-faint); font-style: italic; padding: 20px; text-align: center; }
+
+      /* ======================= Consistent section headers ======================= */
+      .sh {
+        font-family: var(--mono);
+        font-size: 9px; font-weight: 600;
+        color: var(--text-dim);
+        letter-spacing: 0.14em; text-transform: uppercase;
+        margin-bottom: 8px; padding-bottom: 6px;
+        border-bottom: 1px solid var(--border);
+        display: flex; align-items: center; gap: 6px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+      }
+      .sh::before {
+        content: ''; width: 2px; height: 9px; border-radius: 1px;
+        display: inline-block; flex-shrink: 0; background: var(--border-strong);
+      }
+      .sh.bl::before { background: var(--blue); }
+      .sh.gr::before { background: var(--green); }
+      .sh.am::before { background: var(--yellow); }
+      .sh.pu::before { background: var(--purple); }
+      .sh.rd::before { background: var(--red); }
+
+      /* ======================= Clean metric boxes (.mbox) ======================= */
+      .mbox {
+        background: var(--bg-2);
+        border: 1px solid var(--border);
+        border-radius: 3px;
+        padding: 10px 12px;
+        min-width: 0; overflow: hidden;
+      }
+      .ml {
+        font-family: var(--mono); font-size: 9px;
+        color: var(--text-dim); letter-spacing: 0.1em;
+        text-transform: uppercase; margin-bottom: 4px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .mv {
+        font-family: var(--mono); font-size: 16px; font-weight: 600;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .ms {
+        font-family: var(--mono); font-size: 10px;
+        color: var(--text-dim); margin-top: 2px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+
+      /* ======================= Cleaner alerts ======================= */
+      .alert {
+        padding: 7px 10px; border-radius: 2px;
+        font-family: var(--mono); font-size: 11px; line-height: 1.45;
+        margin-bottom: 6px;
+        display: flex; gap: 8px;
+        border-left: 3px solid;
+        overflow: hidden; min-width: 0;
+      }
+      .alert.ok    { background: rgba(63,185,80,0.08);  border-color: var(--green);  color: var(--green); }
+      .alert.warn  { background: rgba(240,136,62,0.08); border-color: var(--orange); color: var(--orange); }
+      .alert.err   { background: rgba(248,81,73,0.08);  border-color: var(--red);    color: var(--red); }
+      .alert.info  { background: rgba(88,166,255,0.08); border-color: var(--blue);   color: var(--blue); }
+
+      /* ======================= Greek-card generic overflow helpers ======================= */
+      .gc { min-width: 0; overflow: hidden; }
+      .gtxt { font-size: 11px; color: var(--text-dim); line-height: 1.5; overflow-wrap: break-word; }
+
+      /* ======================= Compacter big-field inputs ======================= */
+      .big-field label {
+        font-size: 9px; letter-spacing: 0.08em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <div class="logo">OPTIONS<span>// TERMINAL</span></div>
+      <div class="market-strip" id="marketStrip">
+        <span class="tick"><span class="sym">SPX</span> <span class="px">…</span></span>
+      </div>
+      <div class="updated" id="marketUpdated"></div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+
+    <div class="app">
+      <!-- ============== LEFT PANEL ============== -->
+      <aside class="panel" id="leftPanel">
+        <div class="action-select-head">
+          Tipo / Ação
+          <span class="info-icon" data-tip="Estrutura da opção.&#10;Sell Put (CSP): vende put OTM, recebe prêmio, obrigação de comprar o ativo se cair até o strike.&#10;Sell Call (CC): vende call, recebe prêmio, cap no upside.&#10;Buy Put: proteção ou direcional bearish.&#10;Buy Call: alavancagem bullish.">i</span>
+        </div>
+        <div class="action-select" id="actionSelect">
+          <button data-action="SELL_PUT" class="active">Sell Put</button>
+          <button data-action="SELL_CALL">Sell Call</button>
+          <button data-action="BUY_PUT">Buy Put</button>
+          <button data-action="BUY_CALL">Buy Call</button>
+        </div>
+
+        <div class="main-inputs">
+          <div class="big-field ticker-field">
+            <label>
+              Ticker
+              <span class="info-icon" data-tip="Código do ativo na bolsa.&#10;Ex: AMZN, AAPL, META.&#10;Pressione Enter para buscar dados ao vivo.">i</span>
+            </label>
+            <input type="text" id="ticker" value="AAPL" autocomplete="off" spellcheck="false" placeholder="ex: AMZN, AAPL, META" />
+            <button class="ticker-btn" id="fetchBtn">FETCH</button>
+          </div>
+          <div class="input-row">
+            <div class="big-field">
+              <label>
+                Strike (K)
+                <span class="info-icon" data-tip="Preço de exercício da opção.&#10;Para CSP: escolha um strike que você estaria confortável comprando o ativo.&#10;Regra: geralmente 10-20% abaixo do spot para vendedores de prêmio.">i</span>
+              </label>
+              <input type="number" id="strike" step="0.01" value="175" placeholder="ex: 1245.00"
+                     oninput="this.value=this.value.replace(/[^0-9.,]/g,'').replace(',','.')" />
+              <div class="hint" id="strikeHint"></div>
+            </div>
+            <div class="big-field">
+              <label>
+                Prêmio
+                <span class="info-icon" data-tip="Valor recebido (venda) ou pago (compra) pela opção, por ação.&#10;Multiplique por 100 para o valor real por contrato.&#10;Ex: prêmio $2,04 = $204 por contrato.">i</span>
+              </label>
+              <input type="number" id="premium" step="0.01" value="2.50" placeholder="ex: 18.00"
+                     oninput="this.value=this.value.replace(/[^0-9.,]/g,'').replace(',','.')" />
+              <div class="hint" id="premiumHint"></div>
+            </div>
+          </div>
+          <div class="input-row">
+            <div class="big-field">
+              <label>
+                Data de vencimento
+                <span class="info-icon" data-tip="Data de expiração da opção.&#10;Escolha a data exata do vencimento.&#10;O DTE (dias até expiração) é calculado automaticamente.&#10;Zona ideal: 14-35 dias. &lt;7d = gamma risk. &gt;60d = theta lento.">i</span>
+              </label>
+              <input type="date" id="expiryDate" onchange="window.calcDTE&amp;&amp;window.calcDTE()"
+                     style="background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:13px;padding:8px 10px;border-radius:4px;outline:none;color-scheme:dark;" />
+              <div style="font-family:var(--mono);font-size:10px;color:var(--text-faint);margin-top:3px" id="dteDisplay">— dias até vencimento</div>
+              <input type="hidden" id="dte" value="30" />
+              <div class="hint" id="dteHint"></div>
+            </div>
+            <div class="big-field">
+              <label>
+                Contratos
+                <span class="info-icon" data-tip="Número de contratos.&#10;1 contrato = 100 ações.&#10;Use o Kelly sizing (aba KELLY) para determinar o número ideal.">i</span>
+              </label>
+              <input type="number" id="contracts" step="1" value="1" min="1" placeholder="ex: 1" />
+            </div>
+          </div>
+        </div>
+
+        <div class="loading" id="loader">
+          <span>Carregando dados</span>
+          <span class="dots" id="loaderDots">
+            <span></span><span></span><span></span><span></span>
+          </span>
+        </div>
+
+        <div class="status-strip">
+          <div class="title">Status</div>
+          <div class="status-grid" id="liveStatus">
+            <div class="k">Spot <span class="info-icon" data-tip="Preço atual do ativo, em tempo real.&#10;Atualiza a cada fetch.">i</span></div><div class="v" data-k="spot">—</div>
+            <div class="k" data-k="beValK">Breakeven <span class="info-icon" data-tip="Preço do ativo a partir do qual a operação começa a dar prejuízo.&#10;Sell Put: Strike - Prêmio.&#10;Sell Call: Strike + Prêmio.">i</span></div><div class="v" data-k="beVal" id="beValueCell">—</div>
+            <div class="k" data-k="beDistK">Dist. BE <span class="info-icon" data-tip="Distância percentual entre o preço atual e o breakeven.&#10;Quanto maior, mais margem de segurança.&#10;>5% = zona confortável para venda de prêmio.">i</span></div><div class="v" data-k="beDist" id="beDistCell">—</div>
+            <div class="k">IV <span class="info-icon" data-tip="Volatilidade Implícita — expectativa de movimento do mercado.&#10;Calculada a partir da volatilidade realizada histórica dos últimos 12 meses.&#10;Quanto maior a IV, mais caro o prêmio. Vendedores preferem IV alta.">i</span></div><div class="v" data-k="iv">—</div>
+            <div class="k">IV Rank <span class="info-icon" data-tip="IV Rank — onde a IV atual está em relação ao último ano.&#10;0 = IV no mínimo histórico (prêmio barato).&#10;100 = IV no máximo histórico (prêmio caro).&#10;Vendedores de prêmio preferem IVR > 50.">i</span></div><div class="v" data-k="ivr">—</div>
+            <div class="k">52W Pos <span class="info-icon" data-tip="Posição do preço dentro da amplitude de 52 semanas.&#10;0% = no mínimo do ano.&#10;100% = no máximo do ano.&#10;Contexto importante para suporte/resistência.">i</span></div><div class="v" data-k="pos52">—</div>
+            <div class="k">Earnings <span class="info-icon" data-tip="Data do próximo resultado trimestral.&#10;Se o earnings cair dentro do DTE, a IV vai expandir antes e colapsar depois (IV crush).&#10;Evitar vender prêmio com earnings no período, a não ser que seja a estratégia.">i</span></div><div class="v" data-k="earn">—</div>
+            <div class="k">FOMC <span class="info-icon" data-tip="Federal Open Market Committee — reunião do Fed sobre juros.&#10;Decisões de juros causam volatilidade em todos os mercados.&#10;Se FOMC cair no período da opção, esperar ou reduzir tamanho.">i</span></div><div class="v" data-k="fomc">—</div>
+            <div class="k">Trend <span class="info-icon" data-tip="Tendência técnica baseada em médias móveis.&#10;Uptrend: preço acima da SMA20, que está acima da SMA50.&#10;Sideways: médias misturadas.&#10;Downtrend: preço abaixo das médias.">i</span></div><div class="v" data-k="trend">—</div>
+            <div class="k">RSI <span class="info-icon" data-tip="Relative Strength Index (14 períodos).&#10;>70 = sobrecomprado (ativo caro tecnicamente).&#10;30-70 = zona neutra.&#10;<30 = sobrevendido (possível suporte para CSP).">i</span></div><div class="v" data-k="rsi">—</div>
+          </div>
+        </div>
+
+        <details class="advanced" id="advanced">
+          <summary>⚙ Avançado</summary>
+          <div class="adv-body">
+            <h4>Volatilidade</h4>
+            <div class="input-row">
+              <div class="big-field">
+                <label>IV (%)</label>
+                <input type="number" id="iv" step="0.1" value="28" />
+              </div>
+              <div class="big-field">
+                <label>IV Rank</label>
+                <input type="number" id="ivRank" step="1" value="50" />
+              </div>
+            </div>
+            <h4>Mercado</h4>
+            <div class="input-row">
+              <div class="big-field">
+                <label>Spot (S)</label>
+                <input type="number" id="spot" step="0.01" value="180" placeholder="ex: 1458.97"
+                       oninput="this.value=this.value.replace(/[^0-9.,]/g,'').replace(',','.')" />
+              </div>
+              <div class="big-field">
+                <label>Risk-free (%)</label>
+                <input type="number" id="rfree" step="0.1" value="4.5" />
+              </div>
+            </div>
+            <h4>Gregas (auto / override)</h4>
+            <div class="input-row">
+              <div class="big-field">
+                <label>Δ <span class="info-icon" data-tip="Variação do preço da opção por $1 de movimento no ativo.&#10;Delta 0,30 = opção sobe $0,30 se ativo subir $1.&#10;Também é a probabilidade aproximada de expirar ITM.">i</span></label>
+                <input type="number" id="delta" step="0.01" placeholder="auto" />
+              </div>
+              <div class="big-field">
+                <label>Γ <span class="info-icon" data-tip="Taxa de variação do delta por $1 no ativo.&#10;Alto gamma = delta muda rapidamente = risco para vendedores.&#10;Gamma é máximo ATM e explode nos últimos dias antes do vencimento.">i</span></label>
+                <input type="number" id="gamma" step="0.001" placeholder="auto" />
+              </div>
+            </div>
+            <div class="input-row">
+              <div class="big-field">
+                <label>Θ <span class="info-icon" data-tip="Decaimento temporal por dia.&#10;Negativo para compradores (perdem valor com o tempo).&#10;Positivo para vendedores (ganham com o tempo).&#10;Acelera nos últimos 30 DTE.">i</span></label>
+                <input type="number" id="theta" step="0.01" placeholder="auto" />
+              </div>
+              <div class="big-field">
+                <label>V <span class="info-icon" data-tip="Sensibilidade da opção a mudanças na volatilidade implícita.&#10;Vega positivo = lucra com aumento de IV (comprador).&#10;Vega negativo = lucra com queda de IV (vendedor).&#10;Por 1% de variação na IV.">i</span></label>
+                <input type="number" id="vega" step="0.01" placeholder="auto" />
+              </div>
+            </div>
+            <h4>Kelly / Conta</h4>
+            <div class="input-row">
+              <div class="big-field">
+                <label>Conta (€)</label>
+                <input type="number" id="account" step="100" value="45000" />
+              </div>
+              <div class="big-field">
+                <label>Kelly × frac <span class="info-icon" data-tip="Kelly fracionário = Kelly completo × fração.&#10;Reduz o risco de ruína preservando o crescimento.&#10;Usamos 0,25 como padrão conservador (25%).">i</span></label>
+                <input type="number" id="kFrac" step="0.05" value="0.5" />
+              </div>
+            </div>
+            <div class="input-row">
+              <div class="big-field">
+                <label>Hard cap (%) <span class="info-icon" data-tip="Limite máximo absoluto de capital em risco por operação.&#10;Independente do Kelly, nunca arrisque mais que X% do capital.&#10;Default: 5% do capital total.">i</span></label>
+                <input type="number" id="kCap" step="0.5" value="5" />
+              </div>
+              <div class="big-field">
+                <label>P(Lucro) override %</label>
+                <input type="number" id="pWin" step="1" placeholder="auto" />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="btn-row">
+          <button class="btn-primary-big" id="analyzeBtn" onclick="window.runAnalysis&amp;&amp;window.runAnalysis()">⚡ ANALISAR</button>
+          <button class="btn-clear" id="clearBtn" title="Limpar inputs mantendo dados de mercado">Limpar</button>
+        </div>
+      </aside>
+
+      <!-- ============== RIGHT WORKSPACE ============== -->
+      <section class="workspace">
+        <div class="score-bar">
+          <div class="score-card" id="scoreCard">
+            <div class="lbl">
+              Score
+              <span class="info-icon" data-tip="Score de 0-100 calculado por múltiplos fatores:&#10;P(Lucro) (até 40pts)&#10;IV Rank alinhado (±20pts)&#10;DTE sweet-spot (±10pts)&#10;Risco/Retorno (±15pts)&#10;Theta/Vega eficiência (±10pts)&#10;Earnings risk (±20pts)&#10;Tendência técnica (±7pts)&#10;VIX regime (±5pts)&#10;RSI caveat (±5pts)">i</span>
+            </div>
+            <div class="val" id="scoreVal">--</div>
+            <div class="verdict" id="scoreVerdict">—</div>
+            <div class="verdict-note" id="scoreVerdictNote"></div>
+          </div>
+          <div class="summary" id="summary">
+            Digite um ticker e clique em <strong>FETCH</strong>. Os dados serão carregados
+            automaticamente — depois preencha Strike, Prêmio e DTE e clique em
+            <strong>ANALISAR</strong>.
+          </div>
+          <div class="mini-greek" id="miniGreek">
+            <div class="g"><div class="k">Δ <span class="info-icon" data-tip="Delta — variação do preço da opção por $1 do ativo.&#10;Também é prob. aproximada de expirar ITM.">i</span></div><div class="v">—</div></div>
+            <div class="g"><div class="k">Γ <span class="info-icon" data-tip="Gamma — taxa de mudança do delta por $1.&#10;Alto gamma = delta muda rápido (perigo para vendedores).">i</span></div><div class="v">—</div></div>
+            <div class="g"><div class="k">Θ <span class="info-icon" data-tip="Theta — decaimento temporal por dia.&#10;Positivo para vendedores, negativo para compradores.">i</span></div><div class="v">—</div></div>
+            <div class="g"><div class="k">V <span class="info-icon" data-tip="Vega — sensibilidade a mudanças na IV.&#10;Negativo para vendedores de prêmio.">i</span></div><div class="v">—</div></div>
+          </div>
+        </div>
+
+        <nav class="tabs" id="tabs">
+          <button data-tab="quant" class="active">Quantitativo</button>
+          <button data-tab="mercado">Mercado</button>
+          <button data-tab="greeks">Gregas</button>
+          <button data-tab="scenarios">Cenários</button>
+          <button data-tab="kelly">Kelly</button>
+          <button data-tab="news">Notícias</button>
+          <button data-tab="ai">⚡ IA Verdict</button>
+        </nav>
+
+        <div class="tab-body">
+          <!-- QUANT -->
+          <div class="tab-panel active" id="tab-quant">
+            <div class="card alerts-card" id="alertsCard" style="display:none">
+              <div class="sh bl">Alertas — sinais específicos desta operação</div>
+              <div id="alertsList"></div>
+            </div>
+            <div class="grid-2">
+              <div class="card">
+                <h3>Métricas Fundamentais</h3>
+                <div class="kv" id="metricsKv"></div>
+              </div>
+              <div class="card">
+                <h3>Probabilidades</h3>
+                <div class="kv" id="probsKv"></div>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Score — decomposição</h3>
+              <div class="breakdown" id="scoreBreakdown">
+                <div class="empty">Aguardando análise.</div>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Payoff na Expiração <span class="sub">/ spot · strike · breakeven</span></h3>
+              <div class="payoff-wrap"><canvas id="payoffChart"></canvas></div>
+            </div>
+            <div class="card">
+              <h3>Stop Loss <span class="sub">/ níveis de saída</span></h3>
+              <div class="stop-boxes" id="stopBoxes">
+                <div class="empty" style="grid-column: 1 / -1">Aguardando análise.</div>
+              </div>
+              <div class="stop-advice" id="stopAdvice" style="display:none"></div>
+            </div>
+          </div>
+
+          <!-- MERCADO -->
+          <div class="tab-panel" id="tab-mercado">
+            <div class="grid-2">
+              <div class="card">
+                <h3>Termômetro de Vol <span class="sub">/ VIX</span></h3>
+                <div id="vixGauge"></div>
+                <div class="kv" style="margin-top:10px" id="vixKv"></div>
+              </div>
+              <div class="card">
+                <h3>Momentum da Ação</h3>
+                <div id="rsiGauge"></div>
+                <div class="kv" style="margin-top:10px" id="momentumKv"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="sh bl">Análise técnica — gráficos</div>
+              <div class="tf-bar" id="tfBar" role="tablist" aria-label="Timeframe">
+                <button data-range="1d">1D</button>
+                <button data-range="5d">5D</button>
+                <button data-range="1mo">1M</button>
+                <button data-range="3mo" class="active">3M</button>
+                <button data-range="6mo">6M</button>
+                <button data-range="ytd">YTD</button>
+                <button data-range="1y">1A</button>
+                <button data-range="2y">2A</button>
+                <button data-range="5y">5A</button>
+              </div>
+              <div class="chart-wrap" style="height:190px;margin-bottom:4px" id="priceChart-wrap">
+                <canvas id="priceChartCanvas"></canvas>
+              </div>
+              <div class="chart-wrap" style="height:140px;margin-bottom:4px" id="rsiChart-wrap">
+                <canvas id="rsiChartCanvas"></canvas>
+              </div>
+              <div class="chart-wrap" style="height:80px;margin-bottom:16px" id="volChart-wrap">
+                <canvas id="volChartCanvas"></canvas>
+              </div>
+              <div id="rsiInterpretation"></div>
+              <div style="margin-top:8px; padding:8px 10px; background:var(--bg-2); border:1px dashed var(--border); border-radius:3px; font-size:11px; color:var(--text-dim); line-height:1.5;">
+                RSI próximo de 30 = ativo potencialmente sobrevendido — CSPs têm suporte técnico adicional.<br/>
+                RSI próximo de 70 = ativo potencialmente sobrecomprado — CSPs têm risco maior de reversão, CCs têm suporte.
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="sh pu">Interpretação Técnica para Opções — árvore de decisão</div>
+              <div class="rsi-interp" id="rsiInterp">
+                <div class="empty">Aguardando dados técnicos.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>
+                IV vs Volatilidade Realizada
+                <span class="info-icon" data-tip="Volatility Risk Premium (VRP): diferença entre IV implícita e volatilidade realizada.&#10;Quando IV > vol realizada histórica, o vendedor de prêmio está coletando um prêmio acima do 'justo'.&#10;Este é o fundamento estatístico do edge do premium selling — historicamente a IV overestima o movimento real em ~85% do tempo.">i</span>
+                <span class="sub">/ VRP</span>
+              </h3>
+              <div class="chart-wrap h140"><canvas id="volChart"></canvas></div>
+              <div id="vrpBox" style="margin-top:8px; font-size:12px; color:var(--text-dim); line-height:1.6;"></div>
+            </div>
+
+            <div class="card">
+              <h3>Suporte / Resistência <span class="sub">/ 20d</span></h3>
+              <div id="srBox"></div>
+            </div>
+            <div class="card">
+              <h3>Calendário Macro <span class="sub">/ próximos 45 dias</span></h3>
+              <div class="timeline" id="macroTimeline">
+                <div class="empty">Carregue um ticker para exibir eventos.</div>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Earnings Radar</h3>
+              <div id="earningsRadar">
+                <div class="empty">Sem dados de earnings.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- GREEKS -->
+          <div class="tab-panel" id="tab-greeks">
+            <div class="card">
+              <h3>Black-Scholes-Merton</h3>
+              <div class="kv" id="greeksKv"></div>
+            </div>
+            <div class="card">
+              <h3>Exposição por Contrato (multiplicador 100)</h3>
+              <div class="kv" id="greeksExposureKv"></div>
+            </div>
+          </div>
+
+          <!-- SCENARIOS -->
+          <div class="tab-panel" id="tab-scenarios">
+            <div class="card" id="rangeCard" style="display:none">
+              <div class="sh bl">Range Esperado (±1σ)</div>
+              <div id="expectedRange" style="font-size:13px;line-height:1.6"></div>
+            </div>
+            <div class="card">
+              <h3>
+                Movimentos de Preço
+                <span class="info-icon" data-tip="P&L da operação na expiração para diferentes preços do ativo.&#10;Linha Breakeven destacada em amber, strike em azul.">i</span>
+              </h3>
+              <div class="tbl-wrap"><table class="tbl" id="scenPriceTbl">
+                <thead><tr>
+                  <th>Cenário</th><th>Spot</th><th>Opção</th><th>PnL</th><th>PnL %</th><th>Conclusão</th>
+                </tr></thead>
+                <tbody></tbody>
+              </table></div>
+            </div>
+            <div class="card">
+              <h3>
+                Movimentos de IV (choque vol)
+                <span class="info-icon" data-tip="Impacto de mudanças na volatilidade implícita no P&L.&#10;Queda de IV beneficia vendedores (vega negativo).&#10;Aumento de IV prejudica vendedores.">i</span>
+              </h3>
+              <div class="tbl-wrap"><table class="tbl" id="scenIvTbl">
+                <thead><tr>
+                  <th>ΔIV</th><th>Novo IV</th><th>Preço Opção</th><th>PnL</th><th>Conclusão</th>
+                </tr></thead>
+                <tbody></tbody>
+              </table></div>
+            </div>
+            <div class="card">
+              <h3>
+                Decay Temporal (P&amp;L ao longo dos dias)
+                <span class="info-icon" data-tip="Evolução do P&L mantendo o spot constante.&#10;Mostra quanto do prêmio já foi capturado em cada dia.">i</span>
+              </h3>
+              <div class="tbl-wrap"><table class="tbl" id="scenTimeTbl">
+                <thead><tr>
+                  <th>Dia</th><th>P&amp;L ($)</th><th>% prêmio captado</th><th>Conclusão</th>
+                </tr></thead>
+                <tbody></tbody>
+              </table></div>
+            </div>
+          </div>
+
+          <!-- KELLY -->
+          <div class="tab-panel" id="tab-kelly">
+            <div class="card">
+              <h3>Dimensionamento de Posição — Kelly Fracionário</h3>
+              <div class="kv" id="kellyKv"></div>
+              <p style="margin-top:10px;color:var(--text-dim);font-size:11px">
+                Hard cap limita o risco a uma fração máxima do patrimônio
+                (padrão 5%). Kelly integral é quase sempre tóxico em opções —
+                use meio-Kelly ou menos.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Simulador de Risco <span class="sub">/ P&amp;L no expiry em cada cenário</span></h3>
+              <div class="tbl-wrap"><table class="tbl" id="riskSimTbl">
+                <thead><tr>
+                  <th>Movimento</th><th>Preço do Ativo</th><th>P&amp;L ($)</th><th>P&amp;L (€)</th><th>% do Capital</th><th>Semáforo</th>
+                </tr></thead>
+                <tbody></tbody>
+              </table></div>
+              <div id="riskSimAdvice" class="sim-advice" style="margin-top:10px;font-size:11px;color:var(--text-2);line-height:1.5"></div>
+            </div>
+          </div>
+
+          <!-- NEWS -->
+          <div class="tab-panel" id="tab-news">
+            <div class="card">
+              <h3>
+                Notícias relacionadas
+                <span class="info-icon" data-tip="Notícias recentes com análise de sentimento automática.&#10;Bullish = palavras positivas dominam.&#10;Bearish = palavras negativas dominam.&#10;Atualizado com cada FETCH.">i</span>
+              </h3>
+              <div class="news-aggregate" id="newsAgg" style="display:none"></div>
+              <div class="news-list" id="newsList">
+                <div class="empty">Sem notícias. Faça fetch de um ticker.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI (always last) -->
+          <div class="tab-panel" id="tab-ai">
+            <div class="card">
+              <h3>Veredito da IA <span class="sub">/ Claude</span></h3>
+              <button class="ticker-btn" id="aiRunBtn" style="position:static" onclick="window.triggerAIVerdict&amp;&amp;window.triggerAIVerdict()">Gerar veredito</button>
+              <button class="ticker-btn" id="aiStopBtn" style="position:static;background:var(--bg-3);color:var(--text);" disabled>Parar</button>
+              <div class="ai-box" id="aiBox" style="margin-top:12px">
+                Analise uma posição — a IA recebe TODOS os dados (quote, técnico, macro, notícias, Kelly) e responde em streaming.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="statusbar">
+      <span id="statusLeft">READY</span>
+      <span id="statusRight">v2.1 // options-terminal</span>
+    </div>
+
+    <!-- ======================= Tooltip overlay (single instance) ======================= -->
+    <div id="tt" style="position:fixed;z-index:99999;display:none;background:#0f1419;
+         border:1px solid #58a6ff;color:#c9d1d9;font-size:11px;
+         font-family:'IBM Plex Sans',sans-serif;line-height:1.6;
+         padding:10px 14px;border-radius:6px;max-width:260px;min-width:160px;
+         pointer-events:none;box-shadow:0 8px 32px rgba(0,0,0,0.7);
+         white-space:pre-wrap;word-break:break-word;"></div>
+    <script>
+      (function () {
+        var tt = document.getElementById('tt');
+        var cur = null;
+        function show(el, e) {
+          var text = el.getAttribute('data-tip');
+          if (!text) return;
+          tt.textContent = text;
+          tt.style.display = 'block';
+          position(e);
+        }
+        function position(e) {
+          var W = window.innerWidth, H = window.innerHeight;
+          var R = tt.getBoundingClientRect();
+          var x = e.clientX + 16;
+          var y = e.clientY + 16;
+          if (x + R.width > W - 10) x = e.clientX - R.width - 16;
+          if (y + R.height > H - 10) y = e.clientY - R.height - 16;
+          if (x < 8) x = 8;
+          if (y < 8) y = 8;
+          tt.style.left = x + 'px';
+          tt.style.top = y + 'px';
+        }
+        document.addEventListener('mouseover', function (e) {
+          var el = e.target.closest('[data-tip]');
+          if (el && el !== cur) { cur = el; show(el, e); }
+          else if (!el) { cur = null; tt.style.display = 'none'; }
+        });
+        document.addEventListener('mousemove', function (e) {
+          if (tt.style.display === 'none') return;
+          position(e);
+        });
+        document.addEventListener('mouseout', function (e) {
+          if (!e.relatedTarget || !e.relatedTarget.closest('[data-tip]')) {
+            tt.style.display = 'none'; cur = null;
+          }
+        });
+        document.addEventListener('scroll', function () {
+          tt.style.display = 'none'; cur = null;
+        }, true);
+      })();
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <script src="/js/math.js"></script>
+    <script src="/js/api.js"></script>
+    <script src="/js/render.js"></script>
+    <script src="/js/app.js"></script>
+  </body>
+</html>
