@@ -783,6 +783,95 @@
       .big-field label {
         font-size: 9px; letter-spacing: 0.08em;
       }
+
+      /* ======================= Position mode toggle + portfolio fields ======================= */
+      .mode-toggle {
+        display: flex; gap: 4px; margin-bottom: 10px;
+      }
+      .mode-btn {
+        flex: 1; padding: 7px 4px;
+        font-family: var(--mono); font-size: 9px; font-weight: 700;
+        letter-spacing: .08em; border: 1px solid var(--border-strong);
+        border-radius: 3px; cursor: pointer; transition: all .2s;
+        color: var(--text-dim); background: var(--bg-2);
+        text-transform: uppercase;
+      }
+      .mode-btn:hover { color: var(--text); border-color: rgba(88,166,255,0.45); }
+      .mode-btn.active {
+        background: rgba(88,166,255,0.15);
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+      .portfolio-head {
+        font-family: var(--mono); font-size: 9px;
+        color: var(--blue); letter-spacing: .14em;
+        text-transform: uppercase; padding: 10px 0 6px;
+        border-top: 1px solid var(--border); margin-top: 6px;
+        display: flex; align-items: center; gap: 6px;
+      }
+      .portfolio-head::before {
+        content: ''; width: 2px; height: 9px; border-radius: 1px;
+        background: var(--blue); display: inline-block;
+      }
+      #portfolioFields .main-inputs { margin-bottom: 10px; }
+
+      /* Status panel portfolio extension */
+      .status-grid .portfolio-row { display: none; }
+      .status-grid.portfolio-on .portfolio-row { display: flex; align-items: center; }
+      .status-grid .sep {
+        grid-column: 1 / -1; height: 1px; background: var(--border);
+        margin: 4px 0 2px; display: none;
+      }
+      .status-grid.portfolio-on .sep { display: block; }
+
+      /* ===== MARGEM tab styles ===== */
+      .margem-placeholder {
+        padding: 40px 20px; text-align: center;
+        color: var(--text-faint); font-size: 12px;
+        background: var(--bg-2); border: 1px dashed var(--border);
+        border-radius: 4px;
+      }
+      .margin-bar-wrap { margin: 12px 0; }
+      .margin-bar-wrap .labels {
+        display: flex; justify-content: space-between;
+        font-size: 10px; font-family: var(--mono);
+        color: var(--text-dim); margin-bottom: 4px;
+      }
+      .margin-bar-wrap .track {
+        height: 10px; background: var(--bg-3);
+        border-radius: 4px; overflow: hidden;
+        border: 1px solid var(--border);
+      }
+      .margin-bar-wrap .fill {
+        height: 100%; border-radius: 4px; transition: width .3s, background .3s;
+      }
+      .margin-bar-wrap .scale {
+        display: flex; justify-content: space-between;
+        font-size: 9px; color: var(--text-faint);
+        margin-top: 3px; font-family: var(--mono);
+      }
+      .progress-bar-wrap {
+        height: 14px; background: var(--bg-3);
+        border-radius: 7px; overflow: hidden;
+        border: 1px solid var(--border); margin: 8px 0;
+      }
+      .progress-bar-fill {
+        height: 100%; border-radius: 7px; transition: width .3s, background .3s;
+        display: flex; align-items: center; justify-content: flex-end;
+        padding-right: 6px; font-size: 9px; font-weight: 700;
+        color: #07101c; font-family: var(--mono);
+      }
+      .reco-box {
+        padding: 10px 14px; border-radius: 3px;
+        font-family: var(--mono); font-size: 12px; line-height: 1.5;
+        border-left: 3px solid; margin-top: 10px;
+      }
+      .reco-box.g   { background: rgba(63,185,80,0.08);  border-color: var(--green);  color: var(--green); }
+      .reco-box.gb  { background: rgba(63,185,80,0.14);  border-color: var(--green);  color: var(--green); font-weight: 600; }
+      .reco-box.a   { background: rgba(227,179,65,0.08); border-color: var(--yellow); color: var(--yellow); }
+      .reco-box.r   { background: rgba(248,81,73,0.08);  border-color: var(--red);    color: var(--red); font-weight: 600; }
+      .reco-box.b   { background: var(--bg-2);           border-color: var(--border-strong); color: var(--text-dim); }
+      .reco-box .t { color: var(--text); margin-top: 2px; font-weight: 400; }
     </style>
   </head>
   <body>
@@ -798,6 +887,15 @@
     <div class="app">
       <!-- ============== LEFT PANEL ============== -->
       <aside class="panel" id="leftPanel">
+        <div class="mode-toggle" role="tablist" aria-label="Position mode">
+          <button id="btnAnalysis" class="mode-btn active" onclick="window.setMode&amp;&amp;window.setMode('analysis')" type="button">
+            ANALISANDO
+          </button>
+          <button id="btnPortfolio" class="mode-btn" onclick="window.setMode&amp;&amp;window.setMode('portfolio')" type="button">
+            EM CARTEIRA
+          </button>
+        </div>
+
         <div class="action-select-head">
           Tipo / Ação
           <span class="info-icon" data-tip="Estrutura da opção.&#10;Sell Put (CSP): vende put OTM, recebe prêmio, obrigação de comprar o ativo se cair até o strike.&#10;Sell Call (CC): vende call, recebe prêmio, cap no upside.&#10;Buy Put: proteção ou direcional bearish.&#10;Buy Call: alavancagem bullish.">i</span>
@@ -860,6 +958,80 @@
           </div>
         </div>
 
+        <!-- Portfolio-mode fields (hidden in Analysis mode) -->
+        <div id="portfolioFields" style="display:none">
+          <div class="portfolio-head">
+            Posição Aberta — IBKR
+            <span class="info-icon" data-tip="Modo EM CARTEIRA: posição já aberta no broker.&#10;Preencha dados do IBKR para ver P&amp;L realizado, uso de margem e stress test.">i</span>
+          </div>
+
+          <div class="main-inputs">
+            <div class="input-row">
+              <div class="big-field">
+                <label>
+                  Prêmio entrada
+                  <span class="info-icon" data-tip="Prêmio que você recebeu quando abriu a posição.&#10;Ex: se vendeu a put por $18, coloque 18.">i</span>
+                </label>
+                <input type="number" id="entryPremium" step="0.01" placeholder="ex: 18.00"
+                       oninput="window.updatePortfolioMetrics&amp;&amp;window.updatePortfolioMetrics()" />
+              </div>
+              <div class="big-field">
+                <label>
+                  Data entrada
+                  <span class="info-icon" data-tip="Data em que você abriu a posição.">i</span>
+                </label>
+                <input type="date" id="entryDate"
+                       onchange="window.updatePortfolioMetrics&amp;&amp;window.updatePortfolioMetrics()"
+                       style="background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:13px;padding:8px 10px;border-radius:4px;outline:none;color-scheme:dark;" />
+              </div>
+            </div>
+          </div>
+
+          <div class="portfolio-head" style="border-top:1px solid var(--border)">
+            Conta IBKR
+            <span class="info-icon" data-tip="Valores da sua conta no IBKR.&#10;Preencha para ver análise de margem, excess liquidity e stress test.">i</span>
+          </div>
+
+          <div class="main-inputs">
+            <div class="input-row">
+              <div class="big-field">
+                <label>
+                  NLV (€)
+                  <span class="info-icon" data-tip="Net Liquidating Value — valor total da sua conta.&#10;Encontre no IBKR: Account → Total Value.">i</span>
+                </label>
+                <input type="number" id="acctNLV" step="0.01" placeholder="ex: 46562.61"
+                       oninput="window.updatePortfolioMetrics&amp;&amp;window.updatePortfolioMetrics()" />
+              </div>
+              <div class="big-field">
+                <label>
+                  Margem total (€)
+                  <span class="info-icon" data-tip="Margem de manutenção total utilizada.&#10;Encontre no IBKR: Account → Maintenance Margin.">i</span>
+                </label>
+                <input type="number" id="acctMargin" step="0.01" placeholder="ex: 19768.29"
+                       oninput="window.updatePortfolioMetrics&amp;&amp;window.updatePortfolioMetrics()" />
+              </div>
+            </div>
+            <div class="input-row">
+              <div class="big-field">
+                <label>
+                  Excess Liquidity (€)
+                  <span class="info-icon" data-tip="Liquidez excedente disponível.&#10;Encontre no IBKR: Account → Excess Liquidity.&#10;Se chegar a zero = margin call iminente.">i</span>
+                </label>
+                <input type="number" id="acctExcess" step="0.01" placeholder="ex: 26794.32"
+                       oninput="window.updatePortfolioMetrics&amp;&amp;window.updatePortfolioMetrics()" />
+              </div>
+              <div class="big-field">
+                <label>
+                  Margem posição (€)
+                  <span class="info-icon" data-tip="Margem de manutenção específica desta posição.&#10;Veja no IBKR na lista de posições abertas.">i</span>
+                </label>
+                <input type="number" id="posMargin" step="0.01" placeholder="ex: 1245.00"
+                       oninput="window.updatePortfolioMetrics&amp;&amp;window.updatePortfolioMetrics()" />
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="loading" id="loader">
           <span>Carregando dados</span>
           <span class="dots" id="loaderDots">
@@ -880,6 +1052,14 @@
             <div class="k">FOMC <span class="info-icon" data-tip="Federal Open Market Committee — reunião do Fed sobre juros.&#10;Decisões de juros causam volatilidade em todos os mercados.&#10;Se FOMC cair no período da opção, esperar ou reduzir tamanho.">i</span></div><div class="v" data-k="fomc">—</div>
             <div class="k">Trend <span class="info-icon" data-tip="Tendência técnica baseada em médias móveis.&#10;Uptrend: preço acima da SMA20, que está acima da SMA50.&#10;Sideways: médias misturadas.&#10;Downtrend: preço abaixo das médias.">i</span></div><div class="v" data-k="trend">—</div>
             <div class="k">RSI <span class="info-icon" data-tip="Relative Strength Index (14 períodos).&#10;>70 = sobrecomprado (ativo caro tecnicamente).&#10;30-70 = zona neutra.&#10;<30 = sobrevendido (possível suporte para CSP).">i</span></div><div class="v" data-k="rsi">—</div>
+
+            <div class="sep"></div>
+            <div class="k portfolio-row">Entrada <span class="info-icon" data-tip="Prêmio recebido ao abrir a posição.">i</span></div><div class="v portfolio-row" id="psEntry">—</div>
+            <div class="k portfolio-row">P&amp;L atual <span class="info-icon" data-tip="P&amp;L não realizado com base no prêmio atual do mercado.">i</span></div><div class="v portfolio-row" id="psPnl">—</div>
+            <div class="k portfolio-row">% Capturado <span class="info-icon" data-tip="% do prêmio máximo já capturado.&#10;Regra 50%: muitos vendedores fecham ao atingir 50% para reduzir gamma.">i</span></div><div class="v portfolio-row" id="psCaptured">—</div>
+            <div class="k portfolio-row">Dias posição <span class="info-icon" data-tip="Dias decorridos desde a abertura.">i</span></div><div class="v portfolio-row" id="psDays">—</div>
+            <div class="k portfolio-row">Margem pos. <span class="info-icon" data-tip="Margem desta posição em € e como % do NLV.">i</span></div><div class="v portfolio-row" id="psMargin">—</div>
+            <div class="k portfolio-row">Excess Liq. <span class="info-icon" data-tip="Liquidez excedente disponível na conta.">i</span></div><div class="v portfolio-row" id="psExcess">—</div>
           </div>
         </div>
 
@@ -991,6 +1171,7 @@
           <button data-tab="greeks">Gregas</button>
           <button data-tab="scenarios">Cenários</button>
           <button data-tab="kelly">Kelly</button>
+          <button data-tab="margem">Margem</button>
           <button data-tab="news">Notícias</button>
           <button data-tab="ai">⚡ IA Verdict</button>
         </nav>
@@ -1186,6 +1367,15 @@
                 <tbody></tbody>
               </table></div>
               <div id="riskSimAdvice" class="sim-advice" style="margin-top:10px;font-size:11px;color:var(--text-2);line-height:1.5"></div>
+            </div>
+          </div>
+
+          <!-- MARGEM -->
+          <div class="tab-panel" id="tab-margem">
+            <div id="margemContent">
+              <div class="margem-placeholder">
+                Mude para modo <strong style="color:var(--blue)">Em Carteira</strong> e preencha os dados do IBKR (NLV, margem, excess, prêmio de entrada) para ver a análise de margem.
+              </div>
             </div>
           </div>
 

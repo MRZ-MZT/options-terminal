@@ -1796,6 +1796,317 @@
 
   function renderQuoteBox() { /* deprecated */ }
 
+  // ==========================================================================
+  // Portfolio / Margin tab
+  // ==========================================================================
+  const { bsGreeks, probItm, calcPnLAtExpiry, actionMeta } = window.OT_MATH;
+
+  function _box(label, value, verdictLbl, verdictColor, interp) {
+    const v = verdictLbl
+      ? `<span class="vbadge vbadge-${verdictColor}">${escapeHtml(verdictLbl)}</span>`
+      : '';
+    return `
+      <div class="mbox">
+        <div class="ml">${escapeHtml(label)}</div>
+        <div class="mv">${value}${v}</div>
+        ${interp ? `<div class="ms">${escapeHtml(interp)}</div>` : ''}
+      </div>`;
+  }
+
+  function _fmtEur(x) { return isFinite(x) ? '€' + fmtEu(x, 2) : '—'; }
+  function _fmtUsdSigned(x) {
+    if (!isFinite(x)) return '—';
+    return (x >= 0 ? '+' : '-') + '$' + fmtEu(Math.abs(x), 2);
+  }
+
+  function _renderAccountHealth(ctx) {
+    const { ibkr } = ctx;
+    const { nlv, margin, excess, posMargin } = ibkr;
+    if (nlv <= 0) return '';
+
+    const marginPct = (margin / nlv) * 100;
+    let mVerdict = 'CONFORTÁVEL', mColor = 'g', mInterp = 'Margem dentro de zona saudável (<30% do NLV).';
+    if (marginPct >= 70) { mVerdict = 'CRÍTICO 🚨'; mColor = 'r'; mInterp = 'Risco elevado de margin call — reduzir posições.'; }
+    else if (marginPct >= 50) { mVerdict = 'ELEVADO'; mColor = 'r'; mInterp = 'Margem passando de 50% do NLV — zona de alerta.'; }
+    else if (marginPct >= 30) { mVerdict = 'MODERADO'; mColor = 'a'; mInterp = 'Margem entre 30-50% — aceitável mas sem folga.'; }
+
+    const excessPct = (excess / nlv) * 100;
+    let eVerdict = 'SÓLIDO', eColor = 'g', eInterp = 'Liquidez suficiente para absorver movimentos.';
+    if (excessPct <= 10) { eVerdict = 'CRÍTICO 🚨'; eColor = 'r'; eInterp = '⚠ Risco de margin call elevado.'; }
+    else if (excessPct <= 20) { eVerdict = 'BAIXO'; eColor = 'r'; eInterp = 'Excess liquidity apertado — cuidado com volatilidade.'; }
+    else if (excessPct <= 40) { eVerdict = 'OK'; eColor = 'a'; eInterp = 'Liquidez razoável, monitorar.'; }
+
+    let pVerdict = 'PEQUENA', pColor = 'g', pInterp = 'Posição pequena relativa ao capital — baixo risco concentrado.';
+    const posPct = nlv > 0 ? (posMargin / nlv) * 100 : 0;
+    if (posPct >= 10) { pVerdict = 'MUITO GRANDE'; pColor = 'r'; pInterp = 'Posição representa grande fatia do capital — risco concentrado alto.'; }
+    else if (posPct >= 5) { pVerdict = 'GRANDE'; pColor = 'a'; pInterp = 'Posição significativa — monitorar gestão de risco.'; }
+    else if (posPct >= 2) { pVerdict = 'OK'; pColor = 'a'; pInterp = 'Posição moderada dentro de parâmetros.'; }
+
+    const html = `
+      <div class="card">
+        <div class="sh bl">Saúde da Conta</div>
+        <div class="grid-4" style="margin-bottom:4px">
+          ${_box('NLV Total', _fmtEur(nlv), 'REFERÊNCIA', 'b', 'Base de cálculo para todos os limites de risco.')}
+          ${_box('Margem Utilizada',
+            `${_fmtEur(margin)} <span style="color:var(--text-dim);font-size:11px">(${fmtEu(marginPct, 1)}%)</span>`,
+            mVerdict, mColor, mInterp)}
+          ${_box('Excess Liquidity',
+            `${_fmtEur(excess)} <span style="color:var(--text-dim);font-size:11px">(${fmtEu(excessPct, 1)}%)</span>`,
+            eVerdict, eColor, eInterp)}
+          ${_box('Esta Posição / NLV',
+            `${_fmtEur(posMargin)} <span style="color:var(--text-dim);font-size:11px">(${fmtEu(posPct, 1)}%)</span>`,
+            pVerdict, pColor, pInterp)}
+        </div>
+        <div class="margin-bar-wrap">
+          <div class="labels"><span>Margem utilizada (% do NLV)</span><span id="marginPctLabel">${fmtEu(marginPct, 1)}%</span></div>
+          <div class="track"><div class="fill" id="marginBar"
+            style="width:${Math.min(marginPct, 100)}%;background:${marginPct > 70 ? '#f85149' : marginPct > 50 ? '#e3b341' : '#3fb950'}"></div></div>
+          <div class="scale"><span>0%</span><span>30%</span><span>50%</span><span>70%</span><span>100%</span></div>
+        </div>
+      </div>`;
+    return html;
+  }
+
+  function _renderPnlTracker(ctx) {
+    const { ibkr, inp, qty, entryBasis, marketValue, unrealizedPnL, pctCaptured, daysHeld, daysRemaining } = ctx;
+    if (ibkr.entryPrem <= 0) {
+      return `
+        <div class="card">
+          <div class="sh bl">Progresso da Posição</div>
+          <div class="margem-placeholder" style="padding:24px">
+            Preencha <strong>Prêmio entrada</strong> e <strong>Data entrada</strong> para ver o P&amp;L realizado.
+          </div>
+        </div>`;
+    }
+
+    const pctClamp = Math.max(-50, Math.min(100, pctCaptured));
+    const barWidth = Math.max(0, Math.min(100, pctCaptured));
+    const barColor = pctCaptured >= 75 ? '#3fb950' : pctCaptured >= 50 ? '#3fb950' : '#58a6ff';
+
+    // Recommendation (first match wins, ordered by severity).
+    const stopLossAmount = entryBasis * 2;
+    let recoClass, recoText;
+    if (unrealizedPnL < -stopLossAmount) {
+      recoClass = 'r';
+      recoText = `🚨 <strong>STOP:</strong> Posição perdendo 2× o prêmio recebido (${_fmtUsdSigned(unrealizedPnL)}). Fechar imediatamente.`;
+    } else if (daysRemaining <= 7) {
+      recoClass = 'r';
+      recoText = `🚨 <strong>GAMMA RISCO:</strong> Apenas ${daysRemaining} dia(s) até vencimento. Gamma pode dobrar delta perto do strike. Fechar.`;
+    } else if (pctCaptured >= 75) {
+      recoClass = 'gb';
+      recoText = `✅ <strong>FECHAR AGORA:</strong> Capturou ${fmtEu(pctCaptured, 1)}% do prêmio. Risco/retorno favorece fechar.`;
+    } else if (pctCaptured >= 50 && daysRemaining > 7) {
+      recoClass = 'g';
+      recoText = `✅ <strong>CONSIDERAR FECHAR:</strong> Regra dos 50% atingida (${fmtEu(pctCaptured, 1)}%). ${daysRemaining} dias restantes.`;
+    } else if (daysRemaining <= 14 && pctCaptured < 25) {
+      recoClass = 'a';
+      recoText = `⚠ <strong>ATENÇÃO:</strong> Pouco prêmio capturado (${fmtEu(pctCaptured, 1)}%) com DTE curto (${daysRemaining}d). Avaliar saída.`;
+    } else {
+      recoClass = 'b';
+      recoText = `⏳ <strong>MANTER:</strong> Posição dentro dos parâmetros. Continuar monitorando.`;
+    }
+
+    const html = `
+      <div class="card">
+        <div class="sh bl">Progresso da Posição</div>
+        <div class="grid-3" style="margin-bottom:10px">
+          ${_box('Prêmio Recebido', `$${fmtEu(entryBasis, 2)}`, 'ENTRADA', 'b',
+            `${fmtEu(ibkr.entryPrem, 2)}/share × 100 × ${qty} contrato(s).`)}
+          ${_box('Valor Atual Opção', `$${fmtEu(marketValue, 2)}`, 'MERCADO', 'b',
+            `${fmtEu(inp.premium, 2)}/share (prêmio corrente do campo principal).`)}
+          ${_box('P&L Realizado',
+            `${_fmtUsdSigned(unrealizedPnL)}`,
+            unrealizedPnL > 0 ? 'LUCRO' : unrealizedPnL < 0 ? 'PERDA' : '—',
+            unrealizedPnL > 0 ? 'g' : unrealizedPnL < 0 ? 'r' : 'b',
+            `${fmtEu(pctCaptured, 1)}% do prêmio máximo.`)}
+        </div>
+        <div style="font-size:11px;color:var(--text-dim);display:flex;justify-content:space-between;margin-bottom:3px;font-family:var(--mono)">
+          <span>% Capturado</span>
+          <span style="color:${barColor};font-weight:600">${fmtEu(pctClamp, 1)}%</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" style="width:${barWidth}%;background:${barColor}">
+            ${barWidth > 12 ? fmtEu(pctClamp, 0) + '%' : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:16px;font-size:11px;color:var(--text-dim);font-family:var(--mono);margin-top:6px">
+          <span>Dias na posição: <strong style="color:var(--text)">${daysHeld}</strong></span>
+          <span>Dias restantes: <strong style="color:var(--text)">${daysRemaining}</strong></span>
+          <span>Total planejado: <strong style="color:var(--text)">${daysHeld + daysRemaining}</strong></span>
+        </div>
+        <div class="reco-box ${recoClass}">${recoText}</div>
+      </div>`;
+    return html;
+  }
+
+  function _renderStressTest(ctx) {
+    const { ibkr, inp, qty, unrealizedPnL } = ctx;
+    if (ibkr.nlv <= 0 || ibkr.posMargin <= 0) return '';
+
+    const actionLc = String(inp.action || 'SELL_PUT').toLowerCase();
+    // Stress model (simplified broker-style). Short put: margin rises as
+    // the put becomes ITM. We approximate:
+    //   base = strike * 100 * qty * 0.10  (10% of notional floor)
+    //   itm  = max(K - P, 0) * 100 * qty
+    //   marginAt(P) = max(base, itm + base)
+    const base = inp.K * 100 * qty * 0.10;
+    const marginAt = (P) => {
+      if (actionLc === 'sell_put') return Math.max(base, Math.max(inp.K - P, 0) * 100 * qty + base);
+      if (actionLc === 'sell_call') return Math.max(base, Math.max(P - inp.K, 0) * 100 * qty + base);
+      return ibkr.posMargin;
+    };
+
+    const moves = [-0.05, -0.10, -0.15, -0.20, -0.25, -0.30];
+    // Use entry premium if available so P&L reflects account position; fall
+    // back to current market premium.
+    const referencePrem = ibkr.entryPrem > 0 ? ibkr.entryPrem : inp.premium;
+
+    let firstCallIdx = -1;
+    const rowsHtml = moves.map((m, idx) => {
+      const P = inp.S * (1 + m);
+      const pnlAt = calcPnLAtExpiry(inp.action, P, inp.K, referencePrem, qty);
+      const addedMargin = Math.max(0, marginAt(P) - ibkr.posMargin);
+      const lossAtP = Math.max(0, -pnlAt);
+      const newExcess = ibkr.excess - addedMargin - lossAtP;
+      const marginCall = newExcess <= 0;
+      if (marginCall && firstCallIdx === -1) firstCallIdx = idx;
+      const rowCls = marginCall ? 'danger' : (newExcess < ibkr.excess * 0.3 ? 'warn' : '');
+      const status = marginCall ? '🚨 MARGIN CALL' : (newExcess < ibkr.excess * 0.3 ? '⚠ ATENÇÃO' : '✅ SEGURO');
+      return `
+        <tr class="${rowCls}">
+          <td>${(m * 100).toFixed(0)}%</td>
+          <td>$${fmtEu(P, 2)}</td>
+          <td class="${pnlAt >= 0 ? 'up' : 'down'}">${_fmtUsdSigned(pnlAt)}</td>
+          <td>${_fmtEur(marginAt(P))}</td>
+          <td>${_fmtEur(Math.max(0, newExcess))}</td>
+          <td>${status}</td>
+        </tr>`;
+    }).join('');
+
+    // Find critical price (binary search-ish over a finer grid).
+    let critPct = null, critPrice = null;
+    for (let pct = -1; pct >= -40; pct--) {
+      const m = pct / 100;
+      const P = inp.S * (1 + m);
+      const pnlAt = calcPnLAtExpiry(inp.action, P, inp.K, referencePrem, qty);
+      const addedMargin = Math.max(0, marginAt(P) - ibkr.posMargin);
+      const lossAtP = Math.max(0, -pnlAt);
+      const newExcess = ibkr.excess - addedMargin - lossAtP;
+      if (newExcess <= 0) { critPct = pct; critPrice = P; break; }
+    }
+    const critLine = critPct != null
+      ? `Nível crítico: <strong style="color:var(--red)">$${fmtEu(critPrice, 2)}</strong> (${critPct}% do preço atual).`
+      : `Nenhum margin call dentro de quedas de -40% — posição muito bem dimensionada.`;
+    const absorbLine = firstCallIdx >= 0
+      ? `Sua conta suporta quedas de até <strong>${Math.abs(moves[Math.max(0, firstCallIdx - 1)] * 100)}%</strong> antes de atingir margin call.`
+      : `Sua conta suporta toda a faixa testada (até -30%) sem margin call.`;
+
+    return `
+      <div class="card">
+        <div class="sh rd">Stress Test — o que acontece se o ativo cair?</div>
+        <div class="tbl-wrap"><table class="tbl">
+          <thead><tr>
+            <th>Queda</th><th>Preço</th><th>P&amp;L</th><th>Margem Est.</th><th>Excess Est.</th><th>Status</th>
+          </tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table></div>
+        <div class="reco-box ${firstCallIdx >= 0 ? 'a' : 'g'}" style="margin-top:12px">
+          <strong>CONCLUSÃO:</strong> <span class="t">${absorbLine} ${critLine}</span>
+        </div>
+      </div>`;
+  }
+
+  function _renderGreeksSensitivity(ctx) {
+    const { inp, qty } = ctx;
+    const meta = actionMeta(inp.action);
+    const T = Math.max(inp.dte / 365, 1 / 365);
+    const sigma = inp.ivPct / 100;
+    const r = inp.rfreePct / 100;
+    if (!(sigma > 0) || !(T > 0) || !(inp.S > 0)) return '';
+
+    const BE = meta.type === 'put' ? inp.K - inp.premium : inp.K + inp.premium;
+    const priceRows = [
+      { label: '+10%', price: inp.S * 1.10 },
+      { label: '+5%',  price: inp.S * 1.05 },
+      { label: 'ATUAL', price: inp.S, current: true },
+      { label: '-5%',  price: inp.S * 0.95 },
+      { label: '-10%', price: inp.S * 0.90 },
+      { label: '-15%', price: inp.S * 0.85 },
+      { label: 'Strike', price: inp.K, strike: true },
+      { label: 'Breakeven', price: BE, be: true },
+    ];
+
+    const referencePrem = ctx.ibkr.entryPrem > 0 ? ctx.ibkr.entryPrem : inp.premium;
+
+    const body = priceRows.map((r0) => {
+      const g = bsGreeks({ S: r0.price, K: inp.K, T, r, sigma, q: 0, type: meta.type });
+      const rawDelta = Math.abs(g.delta);
+      const pItm = probItm({ S: r0.price, K: inp.K, T, r, sigma, q: 0, type: meta.type }) * 100;
+      const pnl = calcPnLAtExpiry(inp.action, r0.price, inp.K, referencePrem, qty);
+      let status;
+      if (rawDelta < 0.20) status = '✅ Deep OTM';
+      else if (rawDelta < 0.35) status = '✅ OTM';
+      else if (rawDelta < 0.45) status = '⚠ Aproximando';
+      else if (rawDelta < 0.55) status = '⚠ Quase ATM';
+      else status = '🚨 ATM/ITM';
+      const rowCls = r0.current ? 'hl' : r0.strike ? 'strike' : r0.be ? 'be' : rawDelta >= 0.45 ? 'warn' : '';
+      const pnlCls = pnl >= 0 ? 'up' : 'down';
+      return `
+        <tr class="${rowCls}">
+          <td>${r0.label}</td>
+          <td>$${fmtEu(r0.price, 2)}</td>
+          <td class="${pnlCls}">${_fmtUsdSigned(pnl)}</td>
+          <td>${fmtEu(rawDelta, 2)}</td>
+          <td>${fmtEu(pItm, 1)}%</td>
+          <td>${status}</td>
+        </tr>`;
+    }).join('');
+
+    return `
+      <div class="card">
+        <div class="sh pu">Sensibilidade de Delta / Prob ITM</div>
+        <div class="tbl-wrap"><table class="tbl">
+          <thead><tr>
+            <th>Preço</th><th>Nível</th><th>P&amp;L</th><th>|Δ|</th><th>Prob ITM</th><th>Status</th>
+          </tr></thead>
+          <tbody>${body}</tbody>
+        </table></div>
+        <div style="margin-top:8px;font-size:11px;color:var(--text-dim);line-height:1.5">
+          Delta indica aproximadamente a prob. de expirar ITM. Movimentos de delta de 0,20 → 0,50
+          sinalizam aceleração do gamma — se cruzar 0,40 com DTE curto, considere defesa ativa.
+        </div>
+      </div>`;
+  }
+
+  function renderMarginTab(ctx) {
+    const box = document.getElementById('margemContent');
+    if (!box) return;
+    if (!ctx || !ctx.ibkr) {
+      box.innerHTML = `<div class="margem-placeholder">Dados incompletos.</div>`;
+      return;
+    }
+    const { ibkr } = ctx;
+    const hasAccount = ibkr.nlv > 0 && ibkr.margin > 0 && ibkr.excess > 0 && ibkr.posMargin > 0;
+    const hasPosition = ibkr.entryPrem > 0;
+
+    if (!hasAccount && !hasPosition) {
+      box.innerHTML = `
+        <div class="margem-placeholder">
+          Preencha <strong style="color:var(--blue)">NLV, Margem total, Excess Liquidity, Margem posição</strong>
+          e <strong style="color:var(--blue)">Prêmio entrada / Data entrada</strong> no painel à esquerda
+          para ver a análise completa.
+        </div>`;
+      return;
+    }
+
+    let html = '';
+    if (hasAccount) html += _renderAccountHealth(ctx);
+    html += _renderPnlTracker(ctx);
+    if (hasAccount) html += _renderStressTest(ctx);
+    html += _renderGreeksSensitivity(ctx);
+    box.innerHTML = html;
+  }
+
   window.OT_RENDER = {
     renderMarketStrip,
     renderQuoteBox,
@@ -1814,6 +2125,7 @@
     renderStopLoss,
     renderRiskSim,
     renderRsiInterp,
+    renderMarginTab,
     setAi,
     setStatus,
     setLoader,

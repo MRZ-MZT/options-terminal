@@ -534,6 +534,9 @@
     R.setStatus(
       `ANÁLISE OK · ${meta.label} ${input.ticker || ''} ${input.K} · Score ${score}`
     );
+
+    // Portfolio mode: refresh margin tab + status rows using latest analysis.
+    try { updatePortfolioMetrics(); } catch (_) { /* noop */ }
   }
 
   // All P&L values here are AT EXPIRY — the only honest answer for a short-put
@@ -767,6 +770,9 @@
           } catch (err) { console.warn('[CHARTS] render failed:', err); }
         }, 50);
       }
+      if (btn.dataset.tab === 'margem') {
+        try { updatePortfolioMetrics(); } catch (_) { /* noop */ }
+      }
     });
   }
 
@@ -913,6 +919,129 @@
   // ------------------------- Breakeven distance (status strip) -------------
   // Lightweight helper wired to strike/premium/spot inputs so the user sees
   // an instant margin-of-safety readout even before clicking ANALISAR.
+  // ------------------------- Portfolio mode -------------------------------
+  // Two modes are available:
+  //   'analysis'  → default; classic pre-trade analysis workflow.
+  //   'portfolio' → position already open at IBKR; user enters entry
+  //                 premium, account NLV/margin/excess so we can show P&L,
+  //                 margin usage and a broker-style stress test.
+  window.positionMode = window.positionMode || 'analysis';
+  window.ibkrData = window.ibkrData || null;
+
+  function setMode(mode) {
+    if (mode !== 'portfolio') mode = 'analysis';
+    window.positionMode = mode;
+    const a = $('btnAnalysis'), p = $('btnPortfolio');
+    if (a) a.classList.toggle('active', mode === 'analysis');
+    if (p) p.classList.toggle('active', mode === 'portfolio');
+    const pf = $('portfolioFields');
+    if (pf) pf.style.display = mode === 'portfolio' ? 'block' : 'none';
+    const grid = document.querySelector('.status-grid');
+    if (grid) grid.classList.toggle('portfolio-on', mode === 'portfolio');
+    updatePortfolioMetrics();
+  }
+  window.setMode = setMode;
+
+  function fmtEurAuto(x) {
+    if (!isFinite(x)) return '—';
+    return '€' + M.fmtEu(x, 2);
+  }
+  function fmtUsdAuto(x) {
+    if (!isFinite(x)) return '—';
+    return (x < 0 ? '-$' : '$') + M.fmtEu(Math.abs(x), 2);
+  }
+
+  function readIbkr() {
+    const nlv = parseFloat($('acctNLV')?.value) || 0;
+    const margin = parseFloat($('acctMargin')?.value) || 0;
+    const excess = parseFloat($('acctExcess')?.value) || 0;
+    const posMargin = parseFloat($('posMargin')?.value) || 0;
+    const entryPrem = parseFloat($('entryPremium')?.value) || 0;
+    const entryDate = $('entryDate')?.value || '';
+    return { nlv, margin, excess, posMargin, entryPrem, entryDate };
+  }
+
+  function computePortfolioCtx() {
+    const ibkr = readIbkr();
+    const inp = readInputs();
+    const qty = inp.contracts || 1;
+    const marketPrem = inp.premium;
+    const entryBasis = ibkr.entryPrem * 100 * qty;
+    const marketValue = marketPrem * 100 * qty;
+    const unrealizedPnL = ibkr.entryPrem > 0 ? entryBasis - marketValue : 0;
+    const pctCaptured = entryBasis > 0 ? (unrealizedPnL / entryBasis) * 100 : 0;
+    let daysHeld = 0;
+    if (ibkr.entryDate) {
+      const d0 = new Date(ibkr.entryDate + 'T00:00:00');
+      if (isFinite(d0.getTime())) {
+        daysHeld = Math.max(0, Math.floor((Date.now() - d0.getTime()) / 86400000));
+      }
+    }
+    return {
+      ibkr, inp, qty,
+      entryBasis, marketValue, unrealizedPnL, pctCaptured,
+      daysHeld, daysRemaining: inp.dte,
+    };
+  }
+
+  function renderStatusPortfolioRows(ctx) {
+    if (window.positionMode !== 'portfolio') return;
+    const { ibkr, unrealizedPnL, pctCaptured, daysHeld } = ctx;
+    const setText = (id, txt, cls) => {
+      const el = $(id); if (!el) return;
+      el.textContent = txt;
+      el.className = 'v portfolio-row' + (cls ? ' ' + cls : '');
+    };
+    if (ibkr.entryPrem > 0) {
+      setText('psEntry', fmtUsdAuto(ibkr.entryPrem * 100 * ctx.qty));
+      const cls = unrealizedPnL > 0 ? 'up' : unrealizedPnL < 0 ? 'down' : '';
+      const sign = unrealizedPnL >= 0 ? '+' : '';
+      setText('psPnl', `${sign}${fmtUsdAuto(unrealizedPnL)}`, cls);
+      const capCls = pctCaptured >= 50 ? 'up' : pctCaptured >= 25 ? '' : 'warn';
+      setText('psCaptured', `${M.fmtEu(pctCaptured, 1)}%`, capCls);
+      setText('psDays', ibkr.entryDate ? `${daysHeld}d` : '—');
+    } else {
+      setText('psEntry', '—');
+      setText('psPnl', '—');
+      setText('psCaptured', '—');
+      setText('psDays', '—');
+    }
+    if (ibkr.nlv > 0 && ibkr.posMargin > 0) {
+      const pct = (ibkr.posMargin / ibkr.nlv) * 100;
+      setText('psMargin', `${fmtEurAuto(ibkr.posMargin)} (${M.fmtEu(pct, 1)}%)`);
+    } else {
+      setText('psMargin', '—');
+    }
+    if (ibkr.nlv > 0 && ibkr.excess > 0) {
+      const pct = (ibkr.excess / ibkr.nlv) * 100;
+      const cls = pct > 40 ? 'up' : pct > 20 ? '' : 'down';
+      setText('psExcess', `${fmtEurAuto(ibkr.excess)} (${M.fmtEu(pct, 1)}%)`, cls);
+    } else {
+      setText('psExcess', '—');
+    }
+  }
+
+  function updatePortfolioMetrics() {
+    if (window.positionMode !== 'portfolio') {
+      // In analysis mode, ensure margem tab shows the placeholder.
+      const box = $('margemContent');
+      if (box && !box.querySelector('.margem-placeholder')) {
+        box.innerHTML =
+          '<div class="margem-placeholder">Mude para modo <strong style="color:var(--blue)">Em Carteira</strong> e preencha os dados do IBKR (NLV, margem, excess, prêmio de entrada) para ver a análise de margem.</div>';
+      }
+      return;
+    }
+    const ctx = computePortfolioCtx();
+    window.ibkrData = ctx.ibkr;
+    renderStatusPortfolioRows(ctx);
+    try {
+      if (R && typeof R.renderMarginTab === 'function') R.renderMarginTab(ctx);
+    } catch (err) {
+      console.warn('[PORTFOLIO] renderMarginTab failed:', err);
+    }
+  }
+  window.updatePortfolioMetrics = updatePortfolioMetrics;
+
   function updateBEDistance() {
     const spot = parseFloat($('spot')?.value);
     const strike = parseFloat($('strike')?.value);
